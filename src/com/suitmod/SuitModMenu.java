@@ -27,7 +27,7 @@ public class SuitModMenu implements Application.ActivityLifecycleCallbacks {
     private LinearLayout mPanel;
     private Button mToggleBtn;
     private boolean mVisible = false;
-    private float currentScale = 1.0f;
+    private float currentScale = 1.0f; // Коэффициент растяга (1.0 = 100%)
 
     public static class Installer implements Application.ActivityLifecycleCallbacks {
         private final WeakHashMap<Activity, SuitModMenu> mInstalled = new WeakHashMap<>();
@@ -72,7 +72,6 @@ public class SuitModMenu implements Application.ActivityLifecycleCallbacks {
         for (int i = 0; i < vg.getChildCount(); i++) {
             View v = vg.getChildAt(i);
             String name = v.getClass().getSimpleName();
-            // Ищем Godot или SurfaceView
             if (name.contains("Godot") || name.contains("GL") || name.contains("Surface")) {
                 return vg; 
             }
@@ -131,7 +130,7 @@ public class SuitModMenu implements Application.ActivityLifecycleCallbacks {
         float dp = dm.density;
         int screenWidth = dm.widthPixels;
 
-        // Кнопка
+        // Кнопка открытия
         mToggleBtn = new Button(a);
         mToggleBtn.setText("↔");
         mToggleBtn.setTextSize(20);
@@ -148,7 +147,7 @@ public class SuitModMenu implements Application.ActivityLifecycleCallbacks {
         mToggleBtn.setLayoutParams(toggleLP);
         mToggleBtn.setOnTouchListener(createDragListener(mToggleBtn, true));
 
-        // Панель
+        // Панель меню (все размеры в dp, чтобы масштабировалось под экран)
         mPanel = new LinearLayout(a);
         mPanel.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable panelBg = new GradientDrawable();
@@ -164,7 +163,7 @@ public class SuitModMenu implements Application.ActivityLifecycleCallbacks {
         mPanel.setLayoutParams(panelLP);
 
         TextView title = new TextView(a);
-        title.setText("Растяг экрана");
+        title.setText("Растяг экрана (X)");
         title.setTextColor(0xFFFFFFFF);
         title.setTextSize(16);
         title.setPadding(0, 0, 0, (int)(8*dp));
@@ -178,13 +177,13 @@ public class SuitModMenu implements Application.ActivityLifecycleCallbacks {
         mPanel.addView(valueText);
 
         SeekBar seekBar = new SeekBar(a);
-        seekBar.setMax(100); // 0 = 1.0x, 100 = 2.0x
+        seekBar.setMax(100); // 0 -> 100% (1.0x), 100 -> 200% (2.0x)
         seekBar.setProgress(0);
         seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
                 currentScale = 1.0f + (progress / 100.0f);
-                valueText.setText("Масштаб: " + Math.round(currentScale * 100) + "%");
+                valueText.setText("Ширина: " + Math.round(currentScale * 100) + "%");
             }
             @Override public void onStartTrackingTouch(SeekBar sb) {}
             @Override public void onStopTrackingTouch(SeekBar sb) {}
@@ -200,7 +199,7 @@ public class SuitModMenu implements Application.ActivityLifecycleCallbacks {
         applyBg.setCornerRadius(8 * dp);
         applyBtn.setBackground(applyBg);
         applyBtn.setTextColor(0xFFFFFFFF);
-        applyBtn.setOnClickListener(v -> applyScale(a));
+        applyBtn.setOnClickListener(v -> applyStretch(a));
         mPanel.addView(applyBtn);
 
         mPanel.setVisibility(View.GONE);
@@ -214,13 +213,32 @@ public class SuitModMenu implements Application.ActivityLifecycleCallbacks {
         root.addView(overlay);
     }
 
-    void applyScale(Activity a) {
+    // Метод настоящего растягивания без зума
+    void applyStretch(Activity a) {
         ViewGroup root = (ViewGroup) a.getWindow().getDecorView();
         View gameView = findGameView(root);
+        
         if (gameView != null) {
-            gameView.setScaleX(currentScale);
-            gameView.setScaleY(currentScale);
-            Log.d(TAG, "Scale applied: " + currentScale);
+            ViewGroup parent = (ViewGroup) gameView.getParent();
+            if (parent == null) return;
+
+            int parentWidth = parent.getWidth();
+            int parentHeight = parent.getHeight();
+
+            ViewGroup.LayoutParams lp = gameView.getLayoutParams();
+            
+            // Меняем физическую ширину окна
+            lp.width = (int) (parentWidth * currentScale);
+            lp.height = parentHeight;
+            
+            // Центрируем, чтобы растягивалось из центра, а не из угла
+            if (lp instanceof FrameLayout.LayoutParams) {
+                ((FrameLayout.LayoutParams) lp).gravity = Gravity.CENTER;
+            }
+            
+            gameView.setLayoutParams(lp);
+            gameView.requestLayout();
+            Log.d(TAG, "Width stretched to: " + lp.width);
         }
     }
 
